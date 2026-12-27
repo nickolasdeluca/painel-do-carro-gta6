@@ -1,4 +1,4 @@
--- Painel do Carro: painel de instrumentos por categoria de veículo (GTA VI 1.0.2.1, VODKA / VISE).
+-- Painel do Carro: painel de instrumentos por categoria de veículo (GTA VI 1.0.2.1, VODKA ou Tequila, com VISE).
 --
 -- Dados reais do jogo: velocidade, giro, combustível, saúde do motor/lataria, freio de mão, setas, faróis e cinto.
 -- Simulados pelo mod: temperatura, ABS e neblina (o jogo não oferece leitura confirmada).
@@ -9,6 +9,7 @@
 --
 -- Teclas (troque em KEYS). Todas livres no bindings.ini padrão do VODKA:
 --   ,  seta esquerda      .  seta direita      M  pisca-alerta
+--   (as setas ligadas pelo controle também aparecem no painel)
 --   B  cinto (preso: não sai do carro e a batida machuca menos)
 --   T  farol: baixo > alto > desligado         Z  neblina (só no painel)
 --   -  tranca / destranca o carro (também a pé, até 25 m)
@@ -191,7 +192,7 @@ end
 local O = {
 	ligado = opcao("ligado", true), mph = opcao("mph", false), escala = opcao("escala", 0.8),
 	px = opcao("px", 0.985), py = opcao("py", 0.975), sons = opcao("sons", true), cintoAuto = opcao("cintoAuto", false),
-	setaAuto = opcao("setaAuto", true), anim = opcao("anim", true),
+	setaAuto = opcao("setaAuto", true), trancaAuto = opcao("trancaAuto", false), anim = opcao("anim", true),
 }
 local function salva(k, v)
 	O[k] = v
@@ -215,6 +216,7 @@ local fase = false
 local proxCinto, proxAviso = 0, 0
 local ajuste = false
 local trancados, dono = {}, nil -- carros trancados por você; último carro dirigido
+local perto = true         -- false: você se afastou e a tranca automática fechou o carro
 local aceno = nil          -- pisca as duas setas ao trancar / destrancar
 local mao = nil            -- animação do cinto em andamento
 local alarmeV, alarmeAte, proxVigia = nil, 0, 0
@@ -256,6 +258,7 @@ end)
 -- Pisca-alerta: o comando de seta do jogo só mantém um lado por vez. Para os dois, ligamos e desligamos
 -- direto os grupos de luz esquerdo e direito, no ritmo do painel. liga = nil devolve as luzes ao jogo.
 local GRUPOS = { 0xE91D4563, 0xF9C8D7FC }
+local FAROIS = { 0xC6A2C4F2, 0xE3A0BAC9 } -- farol baixo e alto: os grupos que SET_VEHICLE_LIGHTS e SET_VEHICLE_FULLBEAM mudam
 local function luzes(v, liga)
 	for _, g in ipairs(GRUPOS) do
 		if liga == nil then
@@ -294,7 +297,7 @@ local function poeCinto(v, mudo)
 	if ped then call("PED::SET_PED_CONFIG_FLAG", "h,i32,b->", ped, 6, v) end -- 6 = não sai pelo para-brisa
 	if not mudo then
 		som("fivela.wav")
-		avisa(v and "Cinto afivelado: solte para sair do carro" or "Cinto solto: numa batida forte você pode ser arremessado")
+		avisa(v and (O.cintoAuto and "Cinto afivelado" or "Cinto afivelado: solte para sair do carro") or "Cinto solto: numa batida forte você pode ser arremessado")
 	end
 end
 
@@ -381,6 +384,7 @@ end
 -- metade do identificador e nunca acha ("not_found"); mas aceita o endereço dele. O jogo guarda uma tabela
 -- identificador -> endereço, e só a lemos: grupos de 400 bytes com 16 de controle e 16 fichas de 24
 -- (identificador de 16 bytes + ponteiro). Vale para o executável 1.0.2.1; em outro, a animação não roda.
+-- O tamanho é o mínimo: o Tequila nativo acrescenta uma parte ao jogo na memória.
 local EXE = { data = 0x6AF783D4, tam = 184995840, tabela = 0x7445E40 }
 local function leMem(a, n)
 	local ok, r = pcall(vise.memory.read, a, n)
@@ -410,7 +414,7 @@ local function achaExe()
 				if not mz then break end
 				if string.sub(mz, 1, 2) == "MZ" then
 					local pe = leMem(b + inteiro(mz, 61, 4), 88)
-					if pe and inteiro(pe, 9, 4) == EXE.data and inteiro(pe, 81, 4) == EXE.tam then
+					if pe and inteiro(pe, 9, 4) == EXE.data and inteiro(pe, 81, 4) >= EXE.tam then
 						inicioExe = b
 						return b
 					end
@@ -461,7 +465,7 @@ local function exeDoVise()
 	b = ok and tonumber(b)
 	local mz = b and leMem(b, 64)
 	local pe = mz and leMem(b + inteiro(mz, 61, 4), 88)
-	return pe and inteiro(pe, 9, 4) == EXE.data and inteiro(pe, 81, 4) == EXE.tam and b or nil
+	return pe and inteiro(pe, 9, 4) == EXE.data and inteiro(pe, 81, 4) >= EXE.tam and b or nil
 end
 -- Cara (uns 40 ms: o VISE confere a região inteira a cada leitura, e estas são enormes), mas o lugar não muda.
 local function procuraNotif()
@@ -813,7 +817,9 @@ end
 
 -- carro novo: zera as medições e lê o que der
 local function entra(v)
-	veh, dono = v, v
+	-- trocou de carro: o anterior não pode ficar trancado, a tranca só cuida do último
+	if not perto and dono ~= v and existe(dono) then poeTranca(dono, false, true) end
+	veh, dono, perto = v, v, true
 	M = { vels = {}, marcha = 1, rpmPico = 0, velAntes = 0, temp = 0.18, setaRumo = 0, setaReto = 0 }
 	local ok, m = call("ENTITY::GET_ENTITY_MODEL", "h->u64", v)
 	modelo = ok and tostring(m) or ""
@@ -849,7 +855,7 @@ local function textoAjuste()
 	return {
 		"AJUSTE   setas: mover   , e . : tamanho   P: guardar e sair",
 		"T velocidade: " .. (O.mph and "mph" or "km/h") .. "   B cinto automático: " .. s(O.cintoAuto) .. "   Z sons: " .. s(O.sons),
-		"M seta desliga sozinha: " .. s(O.setaAuto) .. (ANIMACAO and "   - animação do cinto: " .. s(O.anim) or ""),
+		"M seta desliga sozinha: " .. s(O.setaAuto) .. "   - tranca automática: " .. s(O.trancaAuto),
 	}
 end
 
@@ -862,7 +868,7 @@ local function ajusta(p, dt)
 	if p.cinto then salva("cintoAuto", not O.cintoAuto) end
 	if p.neblina then salva("sons", not O.sons) end
 	if p.alerta then salva("setaAuto", not O.setaAuto) end
-	if p.tranca and ANIMACAO then salva("anim", not O.anim) end
+	if p.tranca then salva("trancaAuto", not O.trancaAuto) end
 end
 
 local function celularAberto()
@@ -873,15 +879,34 @@ local function celularAberto()
 	return false
 end
 
--- fora do carro: chave à distância
-local function teclasAPe(f)
-	local tecla = apertou(KEYS.tranca)
-	if not dono or not (tecla or f) or celularAberto() then return end
+local function distanciaDoDono()
 	if not existe(dono) then trancados[dono], dono = nil, nil return end
 	local x, y, z = lugar(ped)
 	local a, b, c = lugar(dono)
 	if not x or not a then return end
-	local d = math.sqrt((x - a) ^ 2 + (y - b) ^ 2 + (z - c) ^ 2)
+	return math.sqrt((x - a) ^ 2 + (y - b) ^ 2 + (z - c) ^ 2)
+end
+
+-- tranca ao se afastar, destranca ao voltar. Só age na passagem: o que você trancar de perto continua trancado
+local function trancaSozinha()
+	if not dono or perto and not O.trancaAuto then return end
+	local d = distanciaDoDono()
+	if not d then return end
+	if perto and d > 10 then
+		perto = false
+		if not trancados[dono] then poeTranca(dono, true) end
+	elseif not perto and d < 6 then
+		perto = true
+		if trancados[dono] then poeTranca(dono, false) end
+	end
+end
+
+-- fora do carro: chave à distância
+local function teclasAPe(f)
+	local tecla = apertou(KEYS.tranca)
+	if not dono or not (tecla or f) or celularAberto() then return end
+	local d = distanciaDoDono()
+	if not d then return end
 	if tecla then
 		if d > 25 then avisa("Longe demais do carro", 1.8) else poeTranca(dono, not trancados[dono]) end
 	elseif trancados[dono] and d < 6 then
@@ -1015,6 +1040,23 @@ local function mede(dt, t)
 	if mps < 0.15 then V.vel = 0 end
 	V.rpm = V.rpm + (rpm / 1000 - V.rpm) * kk
 
+	-- seta ligada ou desligada pelo jogo (controle): o painel acompanha a luz do carro
+	local okE, luzE = call("VEHICLE::_GET_LIGHTS_STATE", "h,u32->b", veh, GRUPOS[1])
+	local okD, luzD = call("VEHICLE::_GET_LIGHTS_STATE", "h,u32->b", veh, GRUPOS[2])
+	if okE and okD and seta ~= "A" and not aceno and (luzE ~= M.luzE or luzD ~= M.luzD) then
+		M.luzE, M.luzD = luzE, luzD
+		seta = luzE ~= luzD and (luzE and "E" or "D") or nil
+		M.setaRumo, M.setaVirou, M.setaReto = 0, false, 0
+	end
+
+	-- farol aceso ou apagado pelo jogo (automático, tecla ou controle)
+	local okB, baixa = call("VEHICLE::_GET_LIGHTS_STATE", "h,u32->b", veh, FAROIS[1])
+	local okA, alta = call("VEHICLE::_GET_LIGHTS_STATE", "h,u32->b", veh, FAROIS[2])
+	if okB and okA and (baixa ~= M.baixa or alta ~= M.alta) then
+		M.baixa, M.alta = baixa, alta
+		farol = alta and "alta" or baixa and "baixa" or "off"
+	end
+
 	-- seta desliga sozinha depois da curva
 	if O.setaAuto and (seta == "E" or seta == "D") then
 		M.setaRumo = M.setaRumo + (seta == "E" and dr or -dr)
@@ -1064,7 +1106,7 @@ end
 -- (O jogo não oferece um "dano de batida" separado: medimos a vida perdida junto da freada brusca. Tiro não conta.)
 local function seguraCinto(t, f)
 	if f and not cinto and trancados[veh] then poeTranca(veh, false) end -- por dentro a porta sempre abre
-	if cinto then
+	if cinto and not O.cintoAuto then -- no automático o cinto solta sozinho na saída
 		call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, INPUT_VEH_EXIT, false)
 		if f then avisa("Solte o cinto (B) para sair do carro", 2) end
 	end
@@ -1118,14 +1160,14 @@ local function passo(dt, t)
 		end
 	end
 	if veh and (v ~= veh or p ~= ped) then
-		if cinto and p == ped then registra("saiu", string.format("saiu do carro com o cinto preso (%d km/h, última batida há %.1f s)", floor((M.mps or 0) * 3.6 + 0.5), t - (M.impactoAt or 0))) end
+		if cinto and not O.cintoAuto and p == ped then registra("saiu", string.format("saiu do carro com o cinto preso (%d km/h, última batida há %.1f s)", floor((M.mps or 0) * 3.6 + 0.5), t - (M.impactoAt or 0))) end
 		sai()
 	end
 	ped = p
 	local f = apertou(SAIR)
 	pisca(t)
 	vigia(t)
-	if not v then teclasAPe(f) return true end
+	if not v then trancaSozinha() teclasAPe(f) return true end
 	if not veh then entra(v) end
 	mede(dt, t)
 	teclas(dt, t)
@@ -1511,7 +1553,8 @@ ui.on_menu(function()
 		desliza("Posição vertical", "py", 0, 1)
 		ui.separator()
 		marca("Sons (seta, cinto)", "sons")
-		marca("Afivelar o cinto ao entrar", "cintoAuto")
+		marca("Cinto automático (prende ao entrar, solta ao sair)", "cintoAuto")
+		marca("Tranca automática (ao se afastar e ao voltar)", "trancaAuto")
 		marca("Seta desliga depois da curva", "setaAuto")
 		if ANIMACAO then marca("Animação de colocar o cinto", "anim") end
 		ui.separator()

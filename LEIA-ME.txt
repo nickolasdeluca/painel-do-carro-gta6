@@ -1,4 +1,4 @@
-﻿PAINEL DO CARRO 1.0.0 - GTA VI (VODKA)
+﻿PAINEL DO CARRO 1.0.0 - GTA VI (VODKA e Tequila)
 Criado por Valenza.dev
 
 Painel de instrumentos para os carros do GTA VI. Cada tipo de veículo tem o seu painel, que aparece sozinho quando você entra.
@@ -6,25 +6,25 @@ Painel de instrumentos para os carros do GTA VI. Cada tipo de veículo tem o seu
 O QUE ELE FAZ
 - Quatro painéis: esportivo (também nas motos), sedã, utilitário e clássico.
 - Velocidade, giro, combustível e saúde do motor lidos do jogo.
-- Cinto de segurança: preso, você não sai do carro e a batida machuca menos.
+- Cinto de segurança, manual ou automático: a batida machuca menos.
 - Setas e pisca-alerta que acendem no carro, farol baixo e alto.
 - Tranca a distância (até 25 m), com alarme se alguém forçar a porta.
 - km/h ou mph, posição e tamanho ajustáveis.
 - Mostra a música do Tocaí, se você tiver o mod instalado (opcional).
 
 COMPATIBILIDADE
-- Só no PC, com o GTA VI 1.0.2.1 rodando pelo VODKA (versão não oficial). Não funciona em PS5 nem Xbox.
-- Precisa do VISE 0.9.1: https://github.com/letilav0/VISE/releases
+- Só no PC, com o GTA VI 1.0.2.1 rodando pelo VODKA ou pelo Tequila (versões não oficiais). Não funciona em PS5 nem Xbox.
+- Precisa do VISE 0.9.1: https://github.com/letilav0/VISE/releases (no Tequila, testado com o VISE 1.1.0)
 
 INSTALAÇÃO (com o jogo fechado)
 1. Extraia o .zip em qualquer pasta.
-2. Abra "Instalar Painel do Carro.bat" e, se ele pedir, escolha a pasta do VODKA.
+2. Abra "Instalar Painel do Carro.bat" e, se ele pedir, escolha a pasta do VODKA ou do Tequila.
 3. Abra o jogo e entre em um carro.
-Instalação manual: copie "painel_carro.luau" e a pasta "painel_carro" (estão em "arquivos") para VODKA\scripts.
+Instalação manual: copie "painel_carro.luau" e a pasta "painel_carro" (estão em "arquivos") para a pasta scripts do VODKA ou do Tequila.
 Para remover, use "Desinstalar Painel do Carro.bat".
 
 TECLAS
-- , e . : seta esquerda e direita
+- , e . : seta esquerda e direita (as do controle também aparecem no painel)
 - M: pisca-alerta
 - B: cinto
 - T: farol baixo, alto, desligado
@@ -34,9 +34,10 @@ TECLAS
 Para trocar as teclas, edite a tabela KEYS no começo do painel_carro.luau.
 
 BOM SABER
-- Com o cinto preso, F não abre a porta: solte com B primeiro.
+- Com o cinto preso, F não abre a porta: solte com B primeiro. No automático (P e depois B), ele prende ao entrar e solta sozinho ao sair, também pelo controle.
+- Tranca automática (P e depois hífen): tranca quando você se afasta 10 m e destranca quando volta. Vem desligada.
 - A marcha é estimada pelo giro. Temperatura e ABS são simulados.
-- O farol ligado pela tecla do jogo não aparece no painel; use T.
+- O painel mostra o farol real do carro, também quando o jogo o acende sozinho.
 - O painel some nas cutscenes e com o celular aberto, e esmaece quando chega uma notificação. Esmaecer precisa do VISE 0.9.10 ou mais novo.
 
 CRÉDITOS
